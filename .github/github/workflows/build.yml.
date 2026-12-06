@@ -1,0 +1,57 @@
+name: Build MyClient (Minecraft 1.21.11 / Fabric)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.0'
+
+      - name: Unpack MyClient source
+        run: |
+          test -f project.zip || { echo "project.zip is missing from the repository root"; exit 1; }
+          mkdir -p proj
+          unzip -o project.zip -d proj
+          test -f proj/settings.gradle
+          test -f proj/build.gradle
+          test -f proj/src/main/resources/fabric.mod.json
+
+      - name: Build MyClient
+        run: gradle -p proj build --no-daemon
+
+      - name: Prepare project.jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="$(find proj/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)"
+          if [ -z "$JAR" ]; then
+            echo "No distributable MyClient JAR was produced."
+            ls -la proj/build/libs || true
+            exit 1
+          fi
+          cp "$JAR" project.jar
+          ls -lh project.jar
+
+      - name: Upload MyClient JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: project
+          path: project.jar
+          if-no-files-found: error
